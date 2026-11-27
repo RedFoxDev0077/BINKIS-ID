@@ -47,6 +47,7 @@ import { rehearseClaims } from '../src/lib/verify/staging-claims.ts';
 import { FACTORY_COLUMNS, buildFactoryRows, writeFactoryWorkbook } from '../src/lib/export/xlsx.ts';
 import { parseExportKey, sealFactoryExport } from '../src/lib/export/archive.ts';
 import type { ErrorCorrectionLevel } from '../src/lib/qr/encode.ts';
+import { confirmationGate } from './lib/confirmation.ts';
 
 // ---------------------------------------------------------------------------
 // Environment
@@ -362,7 +363,16 @@ async function main(): Promise<void> {
       if (args.skipStaging) detail('WARNING: staging claim verification is DISABLED');
     }
 
-    if (!args.yes && process.stdin.isTTY) {
+    // Never silently. See scripts/lib/confirmation.ts: the previous form of
+    // this guard skipped the prompt entirely when stdin was not a terminal,
+    // so an unattended run minted the batch with nobody confirming it.
+    const gate = confirmationGate({ yes: args.yes, interactive: process.stdin.isTTY === true });
+    if (gate.action === 'refuse') {
+      console.error(`\n    ${gate.reason}\n`);
+      process.exitCode = 1;
+      return;
+    }
+    if (gate.action === 'prompt') {
       const ok = await confirm('\n    Proceed? [y/N] ');
       if (!ok) {
         console.log('    Aborted.');

@@ -71,6 +71,17 @@ const OUT = 'factory-exports/SEND-TO-KRY/IMPRESION-NOVIEMBRE';
 interface Job {
   /** Delivered file to copy from, relative to the repo. */
   source: string;
+  /**
+   * The continuation batch to append, for an edition that grew after its
+   * file was delivered.
+   *
+   * Read exactly like `source` and held to exactly the same checks, because
+   * it is the same kind of thing: rows already minted, copied not generated.
+   * The delivered file keeps positions 1..n and this carries n+1..m, so the
+   * assertions below see one combined run and the row count stays the single
+   * number that has to be right.
+   */
+  continuation?: string;
   /** File name to write. Same name, new folder. */
   name: string;
   sheet: string;
@@ -112,22 +123,21 @@ const JOBS: readonly Job[] = [
     name: 'BINKIS-RARE-GREEN.xlsx',
     sheet: 'RARE',
     edition: 'RARE',
-    rows: 7_777,
+    // 7,777 delivered + 223 minted 27 November 2026 as B-2026-BR-RARE-B2.
+    continuation: 'factory-exports/_SOURCE-DO-NOT-SEND/B-2026-BR-RARE-B2/B-2026-BR-RARE-B2.xlsx',
+    rows: 8_000,
     characters: 1,
-    blockedBy:
-      'Brainiac pasa de 7,777 a 8,000. Faltan acunar las 223 piezas nuevas ' +
-      '(docs/RUNBOOK-ADDITIONS.md), luego unirlas aqui y poner rows en 8,000.',
   },
   {
     source: 'factory-exports/SEND-TO-KRY/BINKIS-SUPERRARE-RED.xlsx',
     name: 'BINKIS-SUPERRARE-RED.xlsx',
     sheet: 'SUPERRARE',
     edition: 'SUPER_RARE',
-    rows: 2_222,
+    // 2,222 delivered + 555 minted 27 November 2026 as B-2026-PI-SUPERRARE-B2.
+    continuation:
+      'factory-exports/_SOURCE-DO-NOT-SEND/B-2026-PI-SUPERRARE-B2/B-2026-PI-SUPERRARE-B2.xlsx',
+    rows: 2_777,
     characters: 1,
-    blockedBy:
-      'Poison Ivy pasa de 2,222 a 2,777. Faltan acunar las 555 piezas nuevas ' +
-      '(docs/RUNBOOK-ADDITIONS.md), luego unirlas aqui y poner rows en 2,777.',
   },
 ];
 
@@ -143,8 +153,8 @@ interface Row {
   character: string;
 }
 
-async function read(job: Job): Promise<Row[]> {
-  const path = resolve(process.cwd(), job.source);
+async function read(job: Job, source: string): Promise<Row[]> {
+  const path = resolve(process.cwd(), source);
   if (!existsSync(path)) throw new Error(`Missing source: ${path}`);
 
   const workbook = new ExcelJS.Workbook();
@@ -233,7 +243,10 @@ const blocked = JOBS.filter((j) => j.blockedBy);
 for (const job of JOBS) {
   if (job.blockedBy) continue;
 
-  const rows = await read(job);
+  const rows = await read(job, job.source);
+  if (job.continuation) {
+    rows.push(...(await read(job, job.continuation)));
+  }
 
   rows.sort((a, b) =>
     a.character === b.character ? a.number - b.number : a.character.localeCompare(b.character),

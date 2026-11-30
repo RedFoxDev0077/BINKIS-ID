@@ -117,7 +117,7 @@ const byPrinted = (a: Row, b: Row) =>
 
 // Limited and its proofs. Spares leave the production file: see the note above.
 const limited = gold.filter((r) => !r.piece.includes('-X')).sort(byPrinted);
-const spares = gold.filter((r) => r.piece.includes('-X'));
+const spares = gold.filter((r) => r.piece.includes('-X')).sort(byPrinted);
 
 // The backup roll: the first 120 of each Limited character, copied exactly.
 // Same piece, same QR, same code, so a backup sticker replaces the original
@@ -132,6 +132,20 @@ await write('BINKIS-LEGENDARY-BLACK', black.sort(byPrinted), 'BLACK');
 console.log('\nRollo aparte, guardado cerrado:\n');
 await write('RESPALDO-LIMITED-1-120', backup, 'RESPALDO');
 
+// The press buffer, as its own roll.
+//
+// These were always excluded from the Gold file and for a while that was the
+// end of it, which left 3,000 perfectly good pieces sitting in the master and
+// in no file anybody could send. Krystal asked for 30% extra data to absorb
+// setup and waste, and this is already 77% of the Limited run.
+//
+// A spare is NOT a duplicate. It is its own piece with its own serial, QR and
+// code, in the 8xxxxx range, which is exactly why it can be burned at press
+// setup without leaving a hole in a numbered run. That is the whole reason
+// the range exists, and it is what makes 30% possible here when it is refused
+// on Limited itself.
+await write('REPUESTOS-LIMITED', spares, 'REPUESTOS');
+
 // Checks worth failing on rather than discovering at the press.
 const printed = new Set(limited.concat(black).map((r) => r.piece));
 if (printed.size !== limited.length + black.length) throw new Error('repeated piece number');
@@ -139,5 +153,7 @@ if (backup.length !== 600) throw new Error(`backup should be 600 rows, got ${bac
 if (limited.length !== 4_385) throw new Error(`Gold should be 4,385 rows, got ${limited.length}`);
 if (black.length !== 14) throw new Error(`Black should be 14 rows, got ${black.length}`);
 
-console.log(`\n  ${spares.length} repuestos quedaron fuera del archivo de producción.`);
+if (spares.length !== 3_000) throw new Error(`spares should be 3,000 rows, got ${spares.length}`);
+
+console.log(`\n  ${spares.length} repuestos, fuera del archivo de producción y en el suyo.`);
 console.log('  Mismas piezas, mismos códigos. Nada se regeneró.\n');

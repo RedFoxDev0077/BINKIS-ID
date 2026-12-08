@@ -237,3 +237,84 @@ async function post(
 
   return { ok: true };
 }
+
+export interface SweeperOptions {
+  /** How often to look for leftovers. */
+  intervalMs?: number;
+  /** One round. Injected so a test drives it without a store or a clock. */
+  run?: () => Promise<unknown>;
+  /** Used when `run` is not given. */
+  prisma?: PrismaClient;
+}
+
+/**
+ * Come back for the awards that were owed and could not be handed over.
+ *
+ * WHY THIS HAS TO EXIST. The award row is written inside the claim
+ * transaction and delivered after the response, which is the right order: a
+ * collector in a shop is never told their claim failed because the store was
+ * slow, and a point is never lost to an outage. But that single attempt is
+ * also the ONLY attempt. If the store is down for the two seconds after a
+ * claim commits, nothing in the system would ever try again - the row sits
+ * there owed and the collector is simply never paid. An outbox without
+ * something sweeping it is half a pattern.
+ *
+ * WHY IN THE SERVER AND NOT IN CRON. It needs no root, no second copy of the
+ * key, and no file on the server that this repository does not contain, so it
+ * survives rebuilding the machine and it is reviewed like everything else.
+ * It also sweeps on startup, which is exactly when leftovers are most likely:
+ * the process that failed to deliver may well be the one that just died.
+ *
+ * WHY A ROUND CANNOT OVERLAP ITSELF. A slow store is the ordinary case, and
+ * ticks then arrive faster than rounds finish. Two rounds at once would read
+ * the same owed rows and deliver both copies, leaving only the store's own
+ * ledger between a collector and being paid twice. `running` is the guard;
+ * a skipped tick costs nothing because the next one is minutes away.
+ *
+ * Returns the stop function. Never throws, and never keeps the process alive.
+ */
+export function startAwardSweeper(options: SweeperOptions = {}): () => void {
+  const intervalMs = options.intervalMs ?? 5 * 60_000;
+  const run =
+    options.run ??
+    (async () => {
+      const prisma = options.prisma;
+      if (!prisma) return;
+      const result = await deliverPendingAwards(prisma);
+      if (result.delivered > 0 || result.failed > 0) {
+        console.log(
+          `loyalty sweep: ${result.delivered} paid, ${result.failed} failed, ${result.pending} still owed`,
+        );
+      }
+    });
+
+  let running = false;
+  let stopped = false;
+
+  const tick = async () => {
+    if (running || stopped) return;
+    running = true;
+    try {
+      await run();
+    } catch (error) {
+      // Swallowed on purpose. This runs unattended inside the server process,
+      // so an unhandled rejection here would take the passport page down over
+      // a loyalty point. The row is still owed; the next tick tries again.
+      console.error('loyalty sweep failed', error);
+    } finally {
+      running = false;
+    }
+  };
+
+  const timer = setInterval(tick, intervalMs);
+  // Unreffed, or `next build` and every CLI script would hang on exit waiting
+  // for a timer nobody is watching.
+  timer.unref?.();
+
+  void tick();
+
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+}

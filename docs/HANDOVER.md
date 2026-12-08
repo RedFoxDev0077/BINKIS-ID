@@ -478,16 +478,26 @@ made before the feature existed to earn nothing, so this has **not** been run.
 
 ### The sweeper
 
-`/opt/binkis-id/loyalty-sweep.sh`, every 15 minutes via
-`/etc/cron.d/binkis-loyalty`. Without it, a point whose delivery failed at
-claim time would wait for a human to notice. It takes the *deploy* lock rather
-than one of its own, so a sweep and a deploy can never tear each other's
-containers down, and it logs to `/var/log/binkis-loyalty.log` only when it
-actually pays or fails — it runs 96 times a day, and a log that is all silence
-is a log nobody reads when it finally says something.
+`src/instrumentation.ts` starts it when the server process starts: one sweep
+immediately, then every five minutes. Without it, a point whose delivery
+failed at claim time would wait for a human to notice, because the delivery
+after the claim response is the *only* attempt anything makes.
 
-Like `deploy.sh` and `backup.sh` it lives on the server, not in this
-repository, so the store key never passes through GitHub.
+It is in the server rather than in cron deliberately. It needs no root, no
+second copy of the store key, and no file on the machine that this repository
+does not contain, so rebuilding the VPS cannot lose it and it is reviewed like
+the rest of the code. Sweeping on startup also covers the likeliest case of
+all: the process that failed to deliver may be the one that just died.
+
+A round cannot overlap itself. A slow store is the ordinary case and ticks
+then arrive faster than rounds finish; two rounds would read the same owed
+rows and send both copies, leaving only the store's own ledger between a
+collector and being paid twice. A skipped tick costs nothing, the next is
+minutes away. The timer is unreffed, so `next build` and the CLI scripts still
+exit. It logs only when it pays or fails.
+
+Nothing to install, nothing to schedule. Covered by
+`tests/db/16-loyalty-sweeper.test.ts`.
 
 ### The thing that is still a decision, not a bug
 

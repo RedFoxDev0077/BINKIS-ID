@@ -64,6 +64,12 @@ services:
       CLAIM_CODE_PEPPER: ${CLAIM_CODE_PEPPER:?CLAIM_CODE_PEPPER is required}
       FACTORY_EXPORT_KEY: ${FACTORY_EXPORT_KEY:-}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://id.binkis.com}
+      # Registering a figure earns its owner a point in the store. Both may be
+      # empty: the award is written inside the claim transaction either way and
+      # waits in loyalty_awards until a key exists, so the points are never
+      # lost, only late. See scripts/loyalty-awards.ts.
+      LOYALTY_AWARD_URL: ${LOYALTY_AWARD_URL:-}
+      LOYALTY_API_KEY: ${LOYALTY_API_KEY:-}
       NODE_ENV: production
     expose:
       - '3000'

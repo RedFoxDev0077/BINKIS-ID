@@ -21,7 +21,8 @@
     "dev:db": "node scripts/dev-db.ts",
     "db:seed": "node prisma/seed.ts",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "loyalty-awards": "node scripts/loyalty-awards.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.1.0",

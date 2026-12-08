@@ -29,7 +29,7 @@ export function testClient(
 export async function reset(prisma: PrismaClient): Promise<void> {
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
-      passport_events, ownership_events, claim_attempts, audit_logs,
+      loyalty_awards, passport_events, ownership_events, claim_attempts, audit_logs,
       pieces, batches, products, collector_ids, users
     RESTART IDENTITY CASCADE
   `);

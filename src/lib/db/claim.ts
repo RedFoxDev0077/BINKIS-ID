@@ -3,6 +3,7 @@ import { parseClaimCode } from '../codes/claim-code.ts';
 import { parseQrToken } from '../codes/qr-token.ts';
 import { hashClaimCode } from '../hash.ts';
 import { checkClaimRateLimit } from './rate-limit.ts';
+import { queueRegistrationAward } from '../loyalty/award.ts';
 
 /**
  * Claiming.
@@ -202,6 +203,21 @@ export async function claimPiece(
 
       await tx.claimAttempt.create({
         data: { ip, qrToken: token, succeeded: true },
+      });
+
+      // The Binkicoin this registration earns, written here and delivered to
+      // the store after this transaction commits.
+      //
+      // Inside the transaction on purpose. The store is a different database
+      // across a network call, and this transaction must not wait on one: a
+      // collector standing in a shop must never be told their claim failed
+      // because a different system was slow. Writing the row here is what
+      // makes the later delivery safe to retry and impossible to lose - the
+      // point exists exactly when the claim does. See src/lib/loyalty/award.ts.
+      await queueRegistrationAward(tx, {
+        pieceId: piece.id,
+        serial: piece.serial,
+        collectorId,
       });
 
       await tx.auditLog.create({

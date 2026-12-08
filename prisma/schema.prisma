@@ -125,6 +125,7 @@ model CollectorId {
   ownershipEventsTo   OwnershipEvent[] @relation("ToCollector")
   transfersSent       Transfer[]       @relation("TransferFrom")
   transfersReceived   Transfer[]       @relation("TransferTo")
+  loyaltyAwards       LoyaltyAward[]
 
   @@map("collector_ids")
 }
@@ -201,6 +202,7 @@ model Piece {
   ownershipEvents OwnershipEvent[]
   passportEvents  PassportEvent[]
   transfers       Transfer[]
+  loyaltyAward    LoyaltyAward?
 
   // Edition position is unique within a product: there is exactly one 45/777.
   @@unique([productId, editionNumber])
@@ -323,4 +325,48 @@ model Transfer {
   @@index([toEmail, status])
   @@index([fromCollectorId, status])
   @@map("transfers")
+}
+
+/// The Binkicoin a figure earns when its owner registers it.
+///
+/// An outbox, not a balance. The balance lives in the store's database, which
+/// is a different system over the network, and a network call cannot be part
+/// of the claim transaction: non-negotiable 3 says the claim is one atomic
+/// transaction, and a claim must not fail because the store is down or slow.
+///
+/// So the row is written INSIDE the claim transaction and delivered after it
+/// commits. That ordering is the whole point. Written first, the award can
+/// only exist for a claim that really happened, and a claim that happened can
+/// never fail to have one. Deliver first and a store timeout silently costs a
+/// collector the point that unlocks their free figure, with nothing left
+/// behind to show it was ever owed.
+///
+/// `pieceId` is unique, so one figure is one point forever. Two racing claims
+/// insert one row between them, a retry inserts nothing, and a piece that
+/// later changes hands earns nothing more: the point was for registering it,
+/// and it was registered once. The store keys its own ledger on the serial and
+/// refuses a second award for it too, so neither side relies on the other
+/// getting this right.
+model LoyaltyAward {
+  id          String @id @default(uuid()) @db.Uuid
+  pieceId     String @unique @map("piece_id") @db.Uuid
+  /// Denormalised on purpose: this is what the store is told, and what it
+  /// keys on. Copying it means delivery never has to join back to a piece.
+  serial      String
+  collectorId String @map("collector_id") @db.Uuid
+  points      Int    @default(1)
+
+  /// Null until the store has acknowledged it. The only progress marker.
+  deliveredAt DateTime? @map("delivered_at")
+  attempts    Int       @default(0)
+  /// Last delivery failure, for support. Never contains a claim code.
+  lastError   String?   @map("last_error")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  piece     Piece       @relation(fields: [pieceId], references: [id], onDelete: Restrict)
+  collector CollectorId @relation(fields: [collectorId], references: [id], onDelete: Restrict)
+
+  /// Undelivered first, oldest first: the query the flusher runs.
+  @@index([deliveredAt, createdAt])
+  @@map("loyalty_awards")
 }

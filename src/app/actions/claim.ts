@@ -1,12 +1,14 @@
 'use server';
 
 import { headers } from 'next/headers';
+import { after } from 'next/server';
 import { prisma } from '@/lib/db/client';
 import { claimPiece, RATE_LIMITED_FAILURE } from '@/lib/db/claim';
 import { describeWait } from '@/lib/db/rate-limit';
 import { getTranslations, fill } from '@/lib/i18n';
 import { getCurrentUser } from '@/lib/auth/current';
 import { invalidatePiece } from '@/lib/passport-cache';
+import { deliverPendingAwards } from '@/lib/loyalty/award';
 
 export interface ClaimState {
   status: 'idle' | 'success' | 'error' | 'unauthenticated';
@@ -65,6 +67,25 @@ export async function submitClaim(_prev: ClaimState, formData: FormData): Promis
     }
     return { status: 'error', message: outcome.message };
   }
+
+  // Pay the Binkicoin this registration earned, after the response has gone.
+  //
+  // claimPiece already wrote the award inside the claim transaction, so the
+  // point is owed whatever happens next. This is only the delivery, and `after`
+  // is what keeps it off the collector's critical path: the reveal renders, and
+  // the store call happens behind it. CLAUDE.md is explicit that the claim
+  // moment is the product, and making it wait on a third-party HTTP round trip
+  // would be exactly the "form submission" feeling it warns against.
+  //
+  // Failures are swallowed by deliverPendingAwards, which records them on the
+  // row and leaves it owed. Nothing here can turn a successful claim into an
+  // error the collector sees.
+  after(async () => {
+    const result = await deliverPendingAwards(prisma);
+    if (result.failed > 0) {
+      console.error(`loyalty: ${result.failed} award(s) could not be delivered`);
+    }
+  });
 
   // Drop this piece from the read cache so the next scan shows it claimed.
   //

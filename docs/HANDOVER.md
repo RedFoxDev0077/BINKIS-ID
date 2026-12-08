@@ -369,6 +369,8 @@ control to make a test pass.
 | `FACTORY_EXPORT_KEY` | AES-256 password for factory archives |
 | `BACKUP_KEY` | AES-256 password for nightly backups |
 | `PUBLIC_ORIGIN` | `https://id.binkis.com` — used in QR payloads |
+| `LOYALTY_AWARD_URL` | where registrations are reported for Binkicoins |
+| `LOYALTY_API_KEY` | bearer key the store accepts — may be empty |
 
 > ### Losing `CLAIM_CODE_PEPPER` bricks every unclaimed piece on Earth.
 >
@@ -433,7 +435,73 @@ emergency.
 
 ---
 
-## 10. Known gaps
+## 10. Binkicoins
+
+Registering a figure earns its owner one point in the BINKIS store's loyalty
+programme, whoever sold the figure. This matters because most figures are not
+sold through Shopify: they go out through OXXO, Coppel and over a counter, and
+for those Shopify never fires anything. Before this existed, a collector who
+bought at OXXO registered their figure, saw a balance of zero, and concluded
+the programme was broken.
+
+**The point is owed the moment the claim commits, and handed over afterwards.**
+`loyalty_awards` gets its row inside the claim transaction — non-negotiable 3
+forbids a network call in there, and nobody standing in a shop with a scratched
+hologram should be told their claim failed because a different system was slow.
+Delivery happens after the response, and again from a sweeper if that fails.
+
+Neither side trusts the other to get this right. `loyalty_awards.piece_id` is
+unique here; the store's own ledger is keyed on the serial and refuses a second
+award for it. A retry after a lost reply therefore pays nothing twice, which is
+why the delivery code treats `duplicate` as success rather than retrying
+forever.
+
+**If the key is missing or empty, nothing is lost.** Awards accumulate
+undelivered and are paid whenever a key appears. A configuration gap is
+deliberately not recorded as a failed attempt, so it cannot be mistaken for an
+outage later.
+
+### Operating it
+
+```bash
+npm run loyalty-awards              # read-only: what is owed, what is paid, what failed
+npm run loyalty-awards -- --send    # hand over everything owed
+npm run loyalty-awards -- --backfill --send   # pay past claims too — read the warning
+```
+
+`--backfill` writes one award per past claim that has none. It pays real points
+retroactively and there is no reverse command, so check who it would pay first:
+most of the claims on this system are our own testing, not collectors. As of
+December 2026 the live database held 45 claims across 17 accounts, 28 of them
+from three testing accounts. David was asked and was content for registrations
+made before the feature existed to earn nothing, so this has **not** been run.
+
+### The sweeper
+
+`/opt/binkis-id/loyalty-sweep.sh`, every 15 minutes via
+`/etc/cron.d/binkis-loyalty`. Without it, a point whose delivery failed at
+claim time would wait for a human to notice. It takes the *deploy* lock rather
+than one of its own, so a sweep and a deploy can never tear each other's
+containers down, and it logs to `/var/log/binkis-loyalty.log` only when it
+actually pays or fails — it runs 96 times a day, and a log that is all silence
+is a log nobody reads when it finally says something.
+
+Like `deploy.sh` and `backup.sh` it lives on the server, not in this
+repository, so the store key never passes through GitHub.
+
+### The thing that is still a decision, not a bug
+
+A figure bought on Shopify earns a point for the purchase **and** a point for
+the registration; one bought at OXXO earns only the registration point. So the
+web-store buyer gets two and the shop buyer one, which runs backwards to the
+tier thresholds (20 / 30 / 40). Switching the purchase award off is a one-line
+change in the store's `orders/paid` webhook. It has been left alone because it
+silently rewrites balances that are already live, and that is the client's call
+to make.
+
+---
+
+## 11. Known gaps
 
 Stated plainly, so nobody discovers them the hard way.
 
@@ -450,7 +518,7 @@ Stated plainly, so nobody discovers them the hard way.
 
 ---
 
-## 11. If something goes wrong
+## 12. If something goes wrong
 
 **A collector says their code does not work.**
 Check `AuditLog` for `CLAIM_FAILED` on that `qr_token`. The recorded reason

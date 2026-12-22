@@ -83,15 +83,30 @@ export interface Animation {
 /**
  * KROX: Origen.
  *
- * Delivered by the client 11 November 2026 as `04.mp4`, 854x480 H.265 with
- * the index at the tail, and re-encoded here to H.264 High at CRF 28 with
- * faststart: 12.5 MB down to 5.4 MB with no visible loss, because the source
- * was carrying far more bits than 480p animation needs.
+ * RECUT ENDING, 22 December 2026. The film is the same up to the last few
+ * seconds and then diverges: the old cut showed the logo, came back to the
+ * figures, and closed on a hand that shut its fingers over them, which read
+ * as a grab. The client saw it on his phone on 21 December and said so -
+ * "la mano que los levanta mas con cuidado sin aplastarlos" - which is the
+ * ending he had asked his animator for on 11 November and had already been
+ * sent on 17 November. In the cut now serving, the hand lifts both figures
+ * with their faces visible, their feet leave the ground, then the light, then
+ * the logo last. One progression instead of two endings.
  *
- * 854x480 is the ceiling the source sets, not a choice. Upscaling would add
- * megabytes and no detail. The animator has been asked for 1080 vertical on
- * the next one, and when it arrives it ships as a new file under a new name
- * rather than replacing this one, because /videos/* is served immutable.
+ * A NEW FILE NAME, NOT A REPLACEMENT OF 04. /videos/* is served
+ * `max-age=31536000, immutable`, so overwriting 04-480p.mp4 would have left
+ * every phone that had already opened the page playing the grab ending for up
+ * to a year, the client's phone first among them. 04-480p.mp4 and its poster
+ * stay on disk and stay reachable; nothing points at them.
+ *
+ * Delivered as 1280x720 H.264 High + AAC with faststart already correct, the
+ * first delivery that needed no codec argument - the 10 November cut was AV1
+ * and the 11 November one H.265. Re-encoded here anyway at CRF 28 with
+ * `-tune animation`, 16.0 MB down to 9.0 MB, indistinguishable at 100% on the
+ * close-ups: the source still arrives over-bitrated for its resolution.
+ *
+ * 720p where the old cut was 480p, so this is also the resolution bump the
+ * animator was asked for, and it costs 3.3 MB for 2.25x the pixels.
  */
 export const ANIMATIONS: readonly Animation[] = [
   {
@@ -105,16 +120,16 @@ export const ANIMATIONS: readonly Animation[] = [
       en: 'Before he was KROX, he was Atlas Bonn. The first UNIVERSALS short.',
     },
     comic: 'krox',
-    poster: '/videos/krox/04-poster.jpg',
+    poster: '/videos/krox/05-poster.jpg',
     source: {
-      file: '/videos/krox/04-480p.mp4',
-      width: 854,
-      height: 480,
-      bytes: 5682147,
+      file: '/videos/krox/05-720p.mp4',
+      width: 1280,
+      height: 720,
+      bytes: 9005093,
     },
-    seconds: 83,
+    seconds: 86,
     spokenIn: null,
-    publishedAt: '2026-11-11',
+    publishedAt: '2026-12-22',
   },
 ];
 
